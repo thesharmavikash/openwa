@@ -1,0 +1,58 @@
+# The deployed Worker name. Kept as `openwa-worker` so existing workers,
+# workers.dev URLs and custom domains keep working across the project rename.
+name = "openwa"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+compatibility_flags = ["nodejs_compat"]
+
+# One Durable Object per WhatsApp session. The DO owns the baileys socket, the
+# auth state (creds + signal keys) in its storage, and the message cursor. In lazy
+# mode the socket is only open inside a /wake window (see README).
+[[durable_objects.bindings]]
+name = "WHATSAPP_SESSION"
+class_name = "WhatsAppSession"
+
+# A single global Durable Object that tracks which session names exist (there is
+# no way to enumerate Durable Objects, so the index lives here instead of KV —
+# this keeps the project deployable with zero account-side setup).
+[[durable_objects.bindings]]
+name = "SESSION_REGISTRY"
+class_name = "SessionRegistry"
+
+# Generated API and website-widget tokens. One global instance; values are hashed at rest.
+[[durable_objects.bindings]]
+name = "TOKEN_STORE"
+class_name = "TokenStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WhatsAppSession", "SessionRegistry"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["TokenStore"]
+
+# Optional tunables. Defaults live in src/env.ts; set them under [vars] or as secrets.
+# UI_PASSWORD = "..."          # browser login password; falls back to API_TOKEN when unset
+# SESSION_TTL_HOURS = "168"    # browser login lifetime (max 720 h)
+# AI_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"   # Workers AI model for "Draft with AI" (a per-session override wins)
+# IDLE_TTL_MS = "60000"        # connected window per wake (5 s - 15 min)
+# WAKE_WINDOW_MAX_MS = "300000" # ceiling for sliding that window on continued activity (5 min - 30 min)
+# DAILY_WAKE_LIMIT = "300"     # connects/session/UTC day; 0 disables the cap
+# INBOUND_WEBHOOK_URL = "https://example.com/hook"
+# INBOUND_WEBHOOK_TOKEN = "..."
+
+# Workers AI binding for the chat assistant. Uses the free daily Neuron allowance.
+[ai]
+binding = "AI"
+
+# Build the React UI into ./ui/dist before Wrangler uploads the assets.
+[build]
+command = "npm run build"
+
+# Static UI. Served on `/` (anything outside /api and /health) by Cloudflare's
+# asset pipeline; the API lives on `/api/*`. `npm run build` (run automatically
+# by the [build] hook above) compiles the Vite app in ./ui.
+[assets]
+directory = "./ui/dist"
+binding = "ASSETS"
